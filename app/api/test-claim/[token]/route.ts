@@ -11,7 +11,23 @@ export async function POST(_request: Request, { params }: { params: Promise<{ to
   if (!run || !run.sent_at || run.consumed_at || new Date(run.expires_at).getTime() < Date.now()) return NextResponse.json({ error: "This test link is invalid, expired, or already used." }, { status: 410 });
   const { data: file, error: fileError } = await db.storage.from("certificates").download(run.preview_pdf_path);
   if (fileError || !file) return NextResponse.json({ error: "Test certificate file is unavailable." }, { status: 404 });
-  const { data: claimed, error: consumeError } = await db.from("certificate_email_test_runs").update({ consumed_at: new Date().toISOString() }).eq("id", run.id).is("consumed_at", null).select("id").maybeSingle();
-  if (consumeError || !claimed) return NextResponse.json({ error: "This test link has already been used." }, { status: 410 });
+  const consumedAt = new Date().toISOString();
+
+  const { data: claimed, error: consumeError } = await db
+    .from("certificate_email_test_runs")
+    .update({ consumed_at: consumedAt })
+    .eq("id", run.id)
+    .not("sent_at", "is", null)
+    .is("consumed_at", null)
+    .gt("expires_at", consumedAt)
+    .select("id")
+    .maybeSingle();
+
+  if (consumeError || !claimed) {
+    return NextResponse.json(
+      { error: "This test link is invalid, expired, or already used." },
+      { status: 410 }
+    );
+  }
   return new NextResponse(new Uint8Array(await file.arrayBuffer()), { headers: { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="ETI-certificate-test.pdf"', "Cache-Control": "no-store" } });
 }
