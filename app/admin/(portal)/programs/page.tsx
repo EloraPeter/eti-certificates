@@ -9,6 +9,7 @@ import { parseCsv } from "@/lib/certificates/csv";
 type Program = { id: string; code: string; name: string; program_kind: string };
 type Person = {
   id: string; full_name: string; email: string; registration_verified: boolean;
+  certificate_display_name: string | null; display_name_reviewed_at: string | null;
   attendance_day_1: boolean | null; attendance_day_2: boolean | null; attendance_day_3: boolean | null;
   assignment_day_1: boolean | null; assignment_day_2: boolean | null; assignment_day_3: boolean | null;
   day_3_feedback_completed: boolean | null; eligibility_status: string;
@@ -23,6 +24,7 @@ export default function ProgramsPage() {
   const [programs, setPrograms] = useState<Program[]>([]);
   const [programId, setProgramId] = useState("");
   const [people, setPeople] = useState<Person[]>([]);
+  const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({});
   const [certificateTypes, setCertificateTypes] = useState<CertType[]>([]);
   const [typeId, setTypeId] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -49,7 +51,11 @@ export default function ProgramsPage() {
   async function loadPeople(id: string) {
     if (!id) return;
     const res = await authedFetch(`/api/admin/programs/${id}/participants`);
-    if (res.ok) setPeople(await res.json());
+    if (res.ok) {
+      const data: Person[] = await res.json();
+      setPeople(data);
+      setNameDrafts(Object.fromEntries(data.map((p) => [p.id, p.certificate_display_name ?? p.full_name])));
+    }
   }
   async function loadTest(id: string) {
     if (!id) return;
@@ -73,7 +79,22 @@ export default function ProgramsPage() {
     if (!res.ok) { setMessage(data.error ?? "Could not update eligibility."); return; }
     loadPeople(programId);
   }
+  async function confirmName(person: Person) {
+    const res = await authedFetch(`/api/admin/programs/${programId}/participants/${person.id}/display-name`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ displayName: nameDrafts[person.id] ?? "" }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setMessage(res.ok ? `Certificate name confirmed for ${person.full_name}.` : (data.error ?? "Could not confirm the name."));
+    if (res.ok) {
+      setPeople((current) => current.map((p) => p.id === person.id ? { ...p, certificate_display_name: data.displayName, display_name_reviewed_at: new Date().toISOString() } : p));
+      setNameDrafts((current) => ({ ...current, [person.id]: data.displayName }));
+    }
+  }
   async function issueSelected() {
+    if (people.some((p) => selected.includes(p.id) && (!p.display_name_reviewed_at || (nameDrafts[p.id] ?? "").trim().replace(/\s+/g, " ") !== p.certificate_display_name))) {
+      setMessage("Confirm each selected certificate name before issuing."); return;
+    }
     setBusy(true);
     const res = await authedFetch(`/api/admin/programs/${programId}/issue`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ participantIds: selected, certificateTypeId: typeId }) });
     const data = await res.json().catch(() => ({}));
@@ -86,7 +107,8 @@ export default function ProgramsPage() {
     const res = await authedFetch("/api/admin/certificate-test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ programId, certificateTypeId: typeId }) });
     const data = await res.json().catch(() => ({}));
     setMessage(res.ok ? "One test certificate email was sent to your confirmed address. Review the email and download before approving it." : (data.error ?? "Test send failed."));
-    if (res.ok) { setTestRunId(data.runId); setTestSent(true); }
+    if (res.ok) { setTestRunId(data.runId); setTestSent(true); setTestApproved(false); }
+    else { await loadTest(programId); }
     setBusy(false);
   }
   async function approveTest() {
@@ -122,15 +144,15 @@ export default function ProgramsPage() {
         const chosen = e.target.files?.[0] ?? null; setFile(chosen); setPreview([]);
         if (chosen) setPreview(parseCsv(await chosen.text()).slice(0, 6));
       }} className="mt-3 block text-sm" />
-      {preview.length > 1 ? <div className="mt-3 overflow-x-auto rounded border border-slate-200"><p className="px-3 py-2 text-xs text-slate-600">Previewing {preview.length - 1} sample rows. Confirm the headings and values before import.</p><table className="min-w-full text-left text-xs"><thead><tr>{preview[0].map((h, i) => <th key={i} className="border-t px-2 py-1">{h}</th>)}</tr></thead><tbody>{preview.slice(1).map((row, ri) => <tr key={ri}>{preview[0].map((_, ci) => <td key={ci} className="border-t px-2 py-1">{row[ci] ?? ""}</td>)}</tr>)}</tbody></table></div> : null}
+      {preview.length > 1 ? <div className="mt-3 overflow-x-auto rounded border border-slate-200"><p className="px-3 py-2 text-xs text-slate-600">Previewing {preview.length - 1} sample rows. Confirm the headings and values before import.</p><table className="min-w-full text-left text-xs"><thead><tr>{(preview[0] ?? []).map((h, i) => <th key={i} className="border-t px-2 py-1">{h}</th>)}</tr></thead><tbody>{preview.slice(1).map((row, ri) => <tr key={ri}>{(preview[0] ?? []).map((_, ci) => <td key={ci} className="border-t px-2 py-1">{row[ci] ?? ""}</td>)}</tr>)}</tbody></table></div> : null}
       <button disabled={!file || !programId || busy || preview.length < 2} onClick={importCsv} className="mt-3 rounded-lg bg-brand-royal px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{busy ? "Importing…" : "Confirm import"}</button>
       {message ? <p role="status" className="mt-3 text-sm text-slate-600">{message}</p> : null}
     </Card>
     <Card className="mb-5">
       <h2 className="font-medium">Test and certificate delivery</h2>
-      <p className="mt-1 text-xs text-slate-500">Send one test to florenceonyi09@gmail.com, review the email and download, then approve it to unlock bulk claims.</p>
+      <p className="mt-1 text-xs text-slate-500">Send a test to florenceonyi09@gmail.com, review the latest email and download, then approve it to unlock bulk sending. A new test requires a new approval.</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button disabled={!programId || !typeId || busy || testSent} onClick={sendTest} className="rounded-lg border border-brand-royal px-4 py-2 text-sm text-brand-royal disabled:opacity-50">{testSent ? "Test sent" : "Send one test certificate"}</button>
+        <button disabled={!programId || !typeId || busy} onClick={sendTest} className="rounded-lg border border-brand-royal px-4 py-2 text-sm text-brand-royal disabled:opacity-50">{testSent ? "Send another test certificate" : "Send test certificate"}</button>
         {testSent && !testApproved ? <button disabled={busy} onClick={approveTest} className="rounded-lg bg-brand-royal px-4 py-2 text-sm text-white disabled:opacity-50">I reviewed the test — approve</button> : null}
         {testApproved ? <span className="text-sm font-medium text-emerald-700">Test approved</span> : null}
       </div>
@@ -141,7 +163,8 @@ export default function ProgramsPage() {
       const complete = checks.every((key) => p[key] === true);
       return <Card key={p.id}>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>{p.eligibility_status === "eligible" ? <label className="mb-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={selected.includes(p.id)} onChange={(e) => setSelected((current) => e.target.checked ? [...current, p.id] : current.filter((id) => id !== p.id))} /> Select for issuance</label> : null}<p className="font-medium">{p.full_name}</p><p className="text-sm text-slate-500">{p.email}</p>
+          <div>{p.eligibility_status === "eligible" ? <label className="mb-2 flex items-center gap-2 text-sm"><input type="checkbox" disabled={!p.certificate_display_name} checked={selected.includes(p.id)} onChange={(e) => setSelected((current) => e.target.checked ? [...current, p.id] : current.filter((id) => id !== p.id))} /> Select for issuance</label> : null}<p className="font-medium">{p.full_name}</p><p className="text-sm text-slate-500">{p.email}</p>
+            <div className="mt-3"><label htmlFor={`name-${p.id}`} className="block text-xs font-medium text-slate-600">Name printed on certificate</label><div className="mt-1 flex flex-wrap gap-2"><input id={`name-${p.id}`} value={nameDrafts[p.id] ?? ""} disabled={Boolean(p.certificate)} onChange={(e) => setNameDrafts((current) => ({ ...current, [p.id]: e.target.value }))} className="min-w-0 rounded border border-slate-300 px-2 py-1.5 text-sm disabled:bg-slate-50" /><button disabled={Boolean(p.certificate) || !(nameDrafts[p.id] ?? "").trim()} onClick={() => confirmName(p)} className="rounded border border-brand-royal px-3 py-1.5 text-sm text-brand-royal disabled:opacity-40">Confirm name</button></div><p className="mt-1 text-xs text-slate-500">{p.display_name_reviewed_at ? "Name reviewed" : "Review spelling and capitalisation before issuance."}</p></div>
             <div className="mt-2 flex flex-wrap gap-2">{checks.map((key, i) => <span key={key} className={`rounded px-2 py-1 text-xs ${p[key] === true ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{labels[i]}: {p[key] === true ? "Yes" : p[key] === false ? "No" : "Unknown"}</span>)}</div>
             <p className="mt-2 text-xs text-slate-500">Status: {p.eligibility_status}{p.certificate ? ` · ${p.certificate.certificate_number} (${p.certificate.status})` : ""}</p>
           </div>

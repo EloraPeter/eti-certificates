@@ -15,7 +15,7 @@ create table if not exists certificate_programs (
   code text not null unique,
   name text not null,
   program_kind text not null check (program_kind in ('cohort', 'external')),
-  cohort_id uuid references cohorts (id) on delete restrict,
+  cohort_id uuid references cohorts (id) on delete cascade,
   starts_on date,
   ends_on date,
   instructor_name text,
@@ -42,16 +42,51 @@ select 'COHORT-' || replace(c.id::text, '-', ''), c.name, 'cohort', c.id, c.star
 from cohorts c
 on conflict do nothing;
 
+-- Cohorts can be created by ETI-cohort after this migration. Keep their
+-- certificate programme available automatically, including for older clients
+-- that do not send a program_id when they create a request or certificate.
+create or replace function ensure_cohort_certificate_program(p_cohort_id uuid)
+returns uuid language plpgsql as $$
+declare
+  v_program_id uuid;
+begin
+  select id into v_program_id from certificate_programs where cohort_id = p_cohort_id;
+  if v_program_id is null then
+    insert into certificate_programs (code, name, program_kind, cohort_id, starts_on)
+    select 'COHORT-' || replace(id::text, '-', ''), name, 'cohort', id, starts_on
+    from cohorts where id = p_cohort_id
+    on conflict (cohort_id) where cohort_id is not null do nothing;
+    select id into v_program_id from certificate_programs where cohort_id = p_cohort_id;
+  end if;
+  return v_program_id;
+end;
+$$;
+
+create or replace function create_cohort_certificate_program()
+returns trigger language plpgsql as $$
+begin
+  perform ensure_cohort_certificate_program(new.id);
+  update certificate_programs
+  set name = new.name, starts_on = new.starts_on
+  where cohort_id = new.id;
+  return new;
+end;
+$$;
+
+drop trigger if exists cohorts_create_certificate_program on cohorts;
+create trigger cohorts_create_certificate_program
+  after insert on cohorts for each row
+  execute function create_cohort_certificate_program();
+drop trigger if exists cohorts_sync_certificate_program on cohorts;
+create trigger cohorts_sync_certificate_program
+  after update of name, starts_on on cohorts for each row
+  execute function create_cohort_certificate_program();
+
 -- Template paths refer to versioned assets shipped by this certificate app,
 -- not arbitrary remote URLs. Issued snapshots retain the path and version.
 alter table certificate_types
   add column if not exists template_path text,
   add column if not exists template_version text not null default 'legacy-v1';
-
-update certificate_types
-set template_path = '/certificate-templates/eti-master-v1.png',
-    template_version = 'eti-master-v1'
-where template_path is null;
 
 insert into certificate_programs (
   code, name, program_kind, starts_on, ends_on,
@@ -98,6 +133,9 @@ create table if not exists external_participants (
   program_id uuid not null references certificate_programs (id) on delete restrict,
   import_batch_id uuid references external_import_batches (id) on delete set null,
   full_name text not null,
+  certificate_display_name text,
+  display_name_reviewed_by text,
+  display_name_reviewed_at timestamptz,
   email text not null,
   email_normalized text generated always as (lower(btrim(email))) stored,
   registration_verified boolean not null default false,
@@ -117,6 +155,12 @@ create table if not exists external_participants (
   updated_at timestamptz not null default now(),
   unique (program_id, email_normalized),
   unique (program_id, id),
+  constraint external_participants_display_name_review_check check (
+    certificate_display_name is null or (
+      char_length(btrim(certificate_display_name)) between 2 and 120
+      and display_name_reviewed_by is not null and display_name_reviewed_at is not null
+    )
+  ),
   constraint external_participants_eligibility_evidence_check check (
     eligibility_status not in ('eligible', 'approved')
     or (registration_verified is true
@@ -145,6 +189,21 @@ alter table certification_requests
   add column if not exists external_participant_id uuid references external_participants (id) on delete restrict,
   add column if not exists program_id uuid references certificate_programs (id) on delete restrict,
   add column if not exists eligibility_checked boolean not null default false;
+
+create or replace function attach_cohort_certificate_program()
+returns trigger language plpgsql as $$
+begin
+  if new.program_id is null and new.cohort_id is not null then
+    new.program_id := ensure_cohort_certificate_program(new.cohort_id);
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists certification_requests_attach_program on certification_requests;
+create trigger certification_requests_attach_program
+  before insert or update on certification_requests for each row
+  execute function attach_cohort_certificate_program();
 
 update certification_requests r
 set program_id = p.id
@@ -179,6 +238,11 @@ alter table certificates
   add column if not exists program_id uuid references certificate_programs (id) on delete restrict,
   add column if not exists external_participant_id uuid references external_participants (id) on delete restrict,
   add column if not exists certificate_snapshot jsonb;
+
+drop trigger if exists certificates_attach_program on certificates;
+create trigger certificates_attach_program
+  before insert or update on certificates for each row
+  execute function attach_cohort_certificate_program();
 
 update certificates c
 set program_id = p.id
@@ -259,8 +323,8 @@ create table if not exists certificate_email_test_runs (
   created_at timestamptz not null default now()
 );
 alter table certificate_email_test_runs enable row level security;
-create unique index if not exists certificate_email_test_runs_one_per_program_uidx
-  on certificate_email_test_runs (program_id);
+create index if not exists certificate_email_test_runs_program_created_idx
+  on certificate_email_test_runs (program_id, created_at desc);
 
 create table if not exists certificate_claims (
   id uuid primary key default gen_random_uuid(),
@@ -282,8 +346,8 @@ alter table certificate_claims enable row level security;
 create index if not exists certificate_claims_sent_certificate_idx
   on certificate_claims (certificate_id) where delivery_status = 'sent';
 
--- One test render may be sent to Elora before any recipient delivery.
--- Bulk sending is application-gated on sent_at and approved_at for this run.
+-- Test renders can be repeated. Bulk sending requires approval of the latest
+-- test run for the programme.
 
 commit;
 

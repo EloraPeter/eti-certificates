@@ -23,8 +23,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const text = await file.text();
   const matrix = parseCsv(text);
   if (matrix.length < 2) return NextResponse.json({ error: "The CSV has no data rows." }, { status: 400 });
-  const headers = matrix[0].map(norm);
-  const index = (key: string) => headers.findIndex((h) => aliases[key].includes(h));
+  const headers = (matrix[0] ?? []).map(norm);
+  const index = (key: string) => headers.findIndex((h) => aliases[key]?.includes(h) ?? false);
   const required = ["name", "email", "registered", "d1", "d2", "d3", "a1", "a2", "a3"];
   const missing = required.filter((key) => index(key) < 0);
   if (missing.length) return NextResponse.json({ error: `Missing required columns: ${missing.join(", ")}.` }, { status: 400 });

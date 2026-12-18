@@ -13,8 +13,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const monthly = Number(body?.availableMonthlyQuota);
   if (!Number.isInteger(daily) || !Number.isInteger(monthly) || daily < 0 || monthly < 0) return NextResponse.json({ error: "Enter current available daily and monthly amounts from Resend." }, { status: 400 });
   const db = getAdminClient();
-  const { data: approvedTest } = await db.from("certificate_email_test_runs").select("id").eq("program_id", programId).not("approved_at", "is", null).limit(1).maybeSingle();
-  if (!approvedTest) return NextResponse.json({ error: "Review and approve the sent test certificate before bulk sending." }, { status: 409 });
+  const { data: latestTest } = await db.from("certificate_email_test_runs").select("id, approved_at").eq("program_id", programId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (!latestTest?.approved_at) return NextResponse.json({ error: "Review and approve the latest test certificate before bulk sending." }, { status: 409 });
   const { data: program } = await db.from("certificate_programs").select("name").eq("id", programId).maybeSingle();
   const { data: eligible, error: eligibleError } = await db.from("external_participants").select("id, full_name, email").eq("program_id", programId).eq("eligibility_status", "eligible");
   if (eligibleError || !program || !eligible) return NextResponse.json({ error: "Could not load eligible recipients." }, { status: 500 });

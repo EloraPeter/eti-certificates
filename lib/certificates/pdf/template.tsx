@@ -120,10 +120,10 @@ export function CertificatePdfDocument(props: CertificatePdfProps) {
         <Page size="A4" orientation="landscape" style={{ padding: 0, fontFamily: "Helvetica" }}>
           <Image src={masterDataUrl} style={masterStyles.master} />
           <Text style={masterStyles.title}>{certificateTypeName}</Text>
-          <Text style={masterStyles.name} maxLines={1}>
-            {recipientName.toLocaleUpperCase()}
+          <Text style={masterStyles.name}>
+            {recipientName}
           </Text>
-          <Text style={masterStyles.program} maxLines={2}>{cohortName || certificateTypeName}</Text>
+          <Text style={masterStyles.program}>{cohortName || certificateTypeName}</Text>
           <Image src={qrDataUrl} style={masterStyles.qr} />
           {instructorSignatureDataUrl ? <Image src={instructorSignatureDataUrl} style={masterStyles.instructorSignature} /> : null}
           {instructorSignatureDataUrl && instructorName ? <Text style={masterStyles.instructorName}>{instructorName}</Text> : null}

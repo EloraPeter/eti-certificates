@@ -4,7 +4,7 @@ import { verifyAdminRequest } from "@/lib/supabase/verifyAdmin";
 import { generateCertificatePdf } from "@/lib/certificates/pdf/generate";
 import { logAuditEvent } from "@/lib/certificates/audit";
 
-type Participant = { id: string; full_name: string; email: string; eligibility_status: string };
+type Participant = { id: string; full_name: string; certificate_display_name: string | null; email: string; eligibility_status: string };
 type CertificateRow = {
   id: string; certificate_number: string; verification_token: string; issued_at: string;
   pdf_path: string | null; status: string; certificate_snapshot: Record<string, unknown> | null;
@@ -23,15 +23,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const [{ data: program }, { data: certType }, { data: participants, error: participantError }] = await Promise.all([
     db.from("certificate_programs").select("id, name, instructor_name, instructor_signature_path, include_instructor_signature").eq("id", programId).eq("is_active", true).maybeSingle(),
     db.from("certificate_types").select("id, name, template_path, template_version").eq("id", certificateTypeId).eq("is_active", true).maybeSingle(),
-    db.from("external_participants").select("id, full_name, email, eligibility_status").eq("program_id", programId).in("id", participantIds),
+    db.from("external_participants").select("id, full_name, certificate_display_name, email, eligibility_status").eq("program_id", programId).in("id", participantIds),
   ]);
   if (!program || !certType) return NextResponse.json({ error: "Programme or certificate type not found." }, { status: 404 });
   if (participantError || !participants) return NextResponse.json({ error: "Could not read participants." }, { status: 500 });
   const ineligible = (participants as Participant[]).filter((p) => p.eligibility_status !== "eligible");
   if (ineligible.length || participants.length !== participantIds.length) return NextResponse.json({ error: "Every selected participant must be reviewed as eligible.", ineligible: ineligible.map((p) => p.id) }, { status: 409 });
+  const unreviewedNames = (participants as Participant[]).filter((p) => !p.certificate_display_name);
+  if (unreviewedNames.length) return NextResponse.json({ error: "Confirm every certificate display name before issuance.", participants: unreviewedNames.map((p) => p.id) }, { status: 409 });
 
   const issued: { participantId: string; certificateNumber: string; state: string }[] = [];
   for (const participant of participants as Participant[]) {
+    const displayName = participant.certificate_display_name!;
     const { data: existing } = await db.from("certificates").select("id, certificate_number, verification_token, issued_at, pdf_path, status, certificate_snapshot").eq("external_participant_id", participant.id).eq("certificate_type_id", certType.id).maybeSingle<CertificateRow>();
     let cert = existing;
     if (!cert) {
@@ -41,7 +44,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
           certification_request_id: null, student_id: null, cohort_id: null,
           program_id: programId, external_participant_id: participant.id,
           certificate_type_id: certType.id, issued_by: adminUser.email,
-          certificate_snapshot: { recipientName: participant.full_name, recipientEmail: participant.email, programName: program.name, certificateTypeName: certType.name, templatePath: certType.template_path, templateVersion: certType.template_version, instructorName: program.instructor_name, includeInstructorSignature: program.include_instructor_signature },
+          certificate_snapshot: { recipientName: displayName, recipientEmail: participant.email, programName: program.name, certificateTypeName: certType.name, templatePath: certType.template_path, templateVersion: certType.template_version, instructorName: program.instructor_name, includeInstructorSignature: program.include_instructor_signature },
         }).select("id, certificate_number, verification_token, issued_at, pdf_path, status, certificate_snapshot").single<CertificateRow>();
         if (!error && data) { cert = data; break; }
         lastError = error;
@@ -55,7 +58,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     if (!cert.pdf_path) {
       const snapshot = cert.certificate_snapshot ?? {};
       const pdf = await generateCertificatePdf({
-        recipientName: participant.full_name, certificateTypeName: certType.name,
+        recipientName: displayName, certificateTypeName: certType.name,
         cohortName: program.name, certificateNumber: cert.certificate_number,
         issuedAt: cert.issued_at, verificationToken: cert.verification_token,
         templatePath: certType.template_path,
@@ -66,7 +69,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       const pdfPath = `${cert.certificate_number}.pdf`;
       const { error: storageError } = await db.storage.from("certificates").upload(pdfPath, pdf, { contentType: "application/pdf", upsert: true });
       if (storageError) return NextResponse.json({ error: "PDF storage failed. Retry issuance; the certificate record is preserved." }, { status: 500 });
-      const finalSnapshot = { ...snapshot, recipientName: participant.full_name, recipientEmail: participant.email, programName: program.name, certificateTypeName: certType.name, issueDate: cert.issued_at, certificateNumber: cert.certificate_number, templatePath: certType.template_path, templateVersion: certType.template_version, instructorName: program.instructor_name, includeInstructorSignature: program.include_instructor_signature };
+      const finalSnapshot = { ...snapshot, recipientName: displayName, recipientEmail: participant.email, programName: program.name, certificateTypeName: certType.name, issueDate: cert.issued_at, certificateNumber: cert.certificate_number, templatePath: certType.template_path, templateVersion: certType.template_version, instructorName: program.instructor_name, includeInstructorSignature: program.include_instructor_signature };
       const { error: updateError } = await db.from("certificates").update({ pdf_path: pdfPath, certificate_snapshot: finalSnapshot }).eq("id", cert.id);
       if (updateError) return NextResponse.json({ error: "Certificate created but final record update failed; retry issuance." }, { status: 500 });
       await logAuditEvent({ certificateId: cert.id, actorType: "admin", actorEmail: adminUser.email, eventType: "certificate_issued", metadata: { certificateNumber: cert.certificate_number, programId, externalParticipantId: participant.id } });

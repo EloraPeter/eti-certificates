@@ -29,8 +29,8 @@ export interface GenerateCertificatePdfInput {
 export async function generateCertificatePdf(input: GenerateCertificatePdfInput): Promise<Buffer> {
   const verificationUrl = input.verificationUrl ?? buildVerificationUrl(input.verificationToken);
   const qrDataUrl = await QRCode.toDataURL(verificationUrl, {
-    margin: 1,
-    width: 256,
+    margin: 4,
+    width: 512,
     color: { dark: "#0F172A", light: "#FFFFFF" },
   });
 

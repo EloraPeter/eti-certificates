@@ -8,8 +8,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   if (!(await verifyAdminRequest(request))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { programId, participantId } = await params;
   const db = getAdminClient();
-  const { data: approved } = await db.from("certificate_email_test_runs").select("id").eq("program_id", programId).not("approved_at", "is", null).limit(1).maybeSingle();
-  if (!approved) return NextResponse.json({ error: "Approve the test certificate before sending claims." }, { status: 409 });
+  const { data: latestTest } = await db.from("certificate_email_test_runs").select("id, approved_at").eq("program_id", programId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (!latestTest?.approved_at) return NextResponse.json({ error: "Approve the latest test certificate before sending claims." }, { status: 409 });
   const [{ data: person }, { data: program }] = await Promise.all([
     db.from("external_participants").select("id, full_name, email, eligibility_status").eq("id", participantId).eq("program_id", programId).maybeSingle(),
     db.from("certificate_programs").select("name").eq("id", programId).maybeSingle(),
