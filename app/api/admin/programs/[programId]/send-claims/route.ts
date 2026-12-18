@@ -14,7 +14,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   if (!Number.isInteger(daily) || !Number.isInteger(monthly) || daily < 0 || monthly < 0) {
     return NextResponse.json({ error: "Enter valid daily and monthly remaining amounts." }, { status: 400 });
   }
-  if (!Number.isInteger(daily) || !Number.isInteger(monthly) || daily < 0 || monthly < 0) return NextResponse.json({ error: "Enter current available daily and monthly amounts from Resend." }, { status: 400 });
   const db = getAdminClient();
   const { data: latestTest } = await db.from("certificate_email_test_runs").select("id, approved_at").eq("program_id", programId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (!latestTest?.approved_at) return NextResponse.json({ error: "Review and approve the latest test certificate before bulk sending." }, { status: 409 });
