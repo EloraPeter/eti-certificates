@@ -11,6 +11,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const body = await request.json().catch(() => null);
   const daily = Number(body?.availableDailyQuota);
   const monthly = Number(body?.availableMonthlyQuota);
+  if (!Number.isInteger(daily) || !Number.isInteger(monthly) || daily < 0 || monthly < 0) {
+    return NextResponse.json({ error: "Enter valid daily and monthly remaining amounts." }, { status: 400 });
+  }
   if (!Number.isInteger(daily) || !Number.isInteger(monthly) || daily < 0 || monthly < 0) return NextResponse.json({ error: "Enter current available daily and monthly amounts from Resend." }, { status: 400 });
   const db = getAdminClient();
   const { data: latestTest } = await db.from("certificate_email_test_runs").select("id, approved_at").eq("program_id", programId).order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -53,7 +56,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       await db.from("certificate_claims").update({ delivery_status: "failed", delivery_error_code: "resend_delivery_failed" }).eq("id", claim.id);
       results.push({ email: item.p.email, status: "failed" });
     }
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
   return NextResponse.json({ sent: results.filter((r) => r.status === "sent").length, failed: results.filter((r) => r.status === "failed").length, skippedAlreadySent: alreadySent.size, pendingReview: pending.size, results, sentBy: adminUser.email });
 }

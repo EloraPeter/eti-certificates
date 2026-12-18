@@ -87,8 +87,8 @@ export default async function VerifyPage({
   const result = await lookupCertificate(token);
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-6 py-16">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+    <main className="flex min-h-[100dvh] items-center justify-center px-4 py-8 sm:px-6 sm:py-16">
+      <div className="w-full max-w-md break-words rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-8">
         {!result.valid ? (
           <>
             <p className="text-lg font-semibold text-rose-600">

@@ -102,13 +102,13 @@ export function CertificatePdfDocument(props: CertificatePdfProps) {
   // The approved master is a 2000 × 1414 landscape image. Dynamic fields
   // are positioned over its intentionally blank name/program/QR areas.
   const masterStyles = StyleSheet.create({
-    master: { position: "absolute", left: 0, top: 0, width: "100%", height: "100%" },
-    title: { position: "absolute", top: 168, left: 64, width: 714, textAlign: "center", fontSize: 34, fontWeight: 700, color: COLORS.royal },
-    name: { position: "absolute", top: 286, left: 76, width: 690, textAlign: "center", fontSize: recipientName.length > 34 ? 23 : recipientName.length > 25 ? 28 : 34, fontWeight: 700, color: "#090909" },
-    program: { position: "absolute", top: 386, left: 115, width: 610, textAlign: "center", fontSize: 19, fontWeight: 700, color: COLORS.royal },
+    master: { position: "absolute", left: 0, top: 0, width: 841.89, height: 595.28 },
+    title: { position: "absolute", top: 168, left: 64, width: 714, textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 34, color: COLORS.royal },
+    name: { position: "absolute", top: 286, left: 76, width: 690, textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: recipientName.length > 34 ? 23 : recipientName.length > 25 ? 28 : 34, color: "#090909" },
+    program: { position: "absolute", top: 386, left: 115, width: 610, textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 19, color: COLORS.royal },
     qr: { position: "absolute", top: 461, left: 692, width: 64, height: 64 },
-    date: { position: "absolute", bottom: 25, left: 21, fontSize: 9, color: "#B87916" },
-    number: { position: "absolute", bottom: 25, right: 55, width: 140, textAlign: "right", fontSize: 8, color: "#B87916" },
+    date: { position: "absolute", top: 550, left: 73, fontSize: 8, color: "#B87916" },
+    number: { position: "absolute", top: 555, left: 705, width: 115, fontSize: 7, color: "#B87916" },
     instructorSignature: { position: "absolute", top: 455, left: 127, width: 92, height: 36 },
     instructorName: { position: "absolute", top: 493, left: 82, width: 190, textAlign: "center", fontSize: 9, color: "#111111" },
     instructorTitle: { position: "absolute", top: 508, left: 82, width: 190, textAlign: "center", fontSize: 8, color: "#111111" },
@@ -117,8 +117,8 @@ export function CertificatePdfDocument(props: CertificatePdfProps) {
   if (masterDataUrl) {
     return (
       <Document>
-        <Page size="A4" orientation="landscape" style={{ padding: 0, fontFamily: "Helvetica" }}>
-          <Image src={masterDataUrl} style={masterStyles.master} />
+        <Page size={[841.89, 595.28]} style={{ padding: 0, fontFamily: "Helvetica" }}>
+          <Image fixed src={masterDataUrl} style={masterStyles.master} />
           <Text style={masterStyles.title}>{certificateTypeName}</Text>
           <Text style={masterStyles.name}>
             {recipientName}
@@ -128,8 +128,8 @@ export function CertificatePdfDocument(props: CertificatePdfProps) {
           {instructorSignatureDataUrl ? <Image src={instructorSignatureDataUrl} style={masterStyles.instructorSignature} /> : null}
           {instructorSignatureDataUrl && instructorName ? <Text style={masterStyles.instructorName}>{instructorName}</Text> : null}
           {instructorSignatureDataUrl ? <Text style={masterStyles.instructorTitle}>Cohort Instructor</Text> : null}
-          <Text style={masterStyles.date}>Issue Date: {issuedAtDisplay}</Text>
-          <Text style={masterStyles.number}>Certificate ID: {certificateNumber}</Text>
+          <Text style={masterStyles.date}>{issuedAtDisplay}</Text>
+          <Text style={masterStyles.number}>{certificateNumber}</Text>
         </Page>
       </Document>
     );

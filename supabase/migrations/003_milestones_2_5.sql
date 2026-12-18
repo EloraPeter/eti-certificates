@@ -15,7 +15,7 @@ create table if not exists certificate_programs (
   code text not null unique,
   name text not null,
   program_kind text not null check (program_kind in ('cohort', 'external')),
-  cohort_id uuid references cohorts (id) on delete cascade,
+  cohort_id uuid references cohorts (id) on delete restrict,
   starts_on date,
   ends_on date,
   instructor_name text,
@@ -105,7 +105,7 @@ values (
   'AI-AGENT-COMPLETION-2026',
   'Certificate of Completion',
   'Completion of the Free 3-Day AI Agent Masterclass: Build Your Own AI Agent',
-  '/certificate-templates/eti-master-v1.png', 'eti-master-v1', true
+  '/certificate-templates/eti-master-founder-v2.png', 'eti-master-founder-v2', true
 )
 on conflict (code) do update set
   template_path = excluded.template_path,
@@ -272,27 +272,20 @@ create index if not exists certificates_external_participant_idx
   where external_participant_id is not null;
 
 -- The number remains human-readable and unique, while its five-digit suffix
--- is now random. Existing values are never rewritten. The existing UNIQUE
--- constraint remains authoritative; the issuer must retry only a number
--- collision, with a bounded retry count. The verification token stays random
--- and separate. A five-digit suffix from 00001–99999 has a maximum of
--- 99,999 values per year.
+-- uses the existing yearly allocator. Existing values are never rewritten.
+-- Five digits allow 99,999 values per year.
 create or replace function generate_certificate_identifiers()
 returns trigger as $$
 declare
   v_year integer;
-  v_bytes bytea;
-  v_random bigint;
   v_suffix integer;
 begin
   if new.certificate_number is null then
     v_year := extract(year from now())::integer;
-    v_bytes := gen_random_bytes(4);
-    v_random := get_byte(v_bytes, 0)::bigint * 16777216
-      + get_byte(v_bytes, 1)::bigint * 65536
-      + get_byte(v_bytes, 2)::bigint * 256
-      + get_byte(v_bytes, 3)::bigint;
-    v_suffix := (v_random % 99999)::integer + 1;
+    v_suffix := allocate_certificate_number(v_year);
+    if v_suffix > 99999 then
+      raise exception 'Certificate number capacity reached for year %', v_year;
+    end if;
     new.certificate_number := 'ETI-CERT-' || v_year::text || '-'
       || lpad(v_suffix::text, 5, '0');
   end if;

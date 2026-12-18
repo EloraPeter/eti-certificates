@@ -39,20 +39,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     let cert = existing;
     if (!cert) {
       let lastError: unknown;
-      for (let attempt = 0; attempt < 5; attempt += 1) {
+      {
         const { data, error } = await db.from("certificates").insert({
           certification_request_id: null, student_id: null, cohort_id: null,
           program_id: programId, external_participant_id: participant.id,
           certificate_type_id: certType.id, issued_by: adminUser.email,
           certificate_snapshot: { recipientName: displayName, recipientEmail: participant.email, programName: program.name, certificateTypeName: certType.name, templatePath: certType.template_path, templateVersion: certType.template_version, instructorName: program.instructor_name, includeInstructorSignature: program.include_instructor_signature },
         }).select("id, certificate_number, verification_token, issued_at, pdf_path, status, certificate_snapshot").single<CertificateRow>();
-        if (!error && data) { cert = data; break; }
-        lastError = error;
-        const { data: raced } = await db.from("certificates").select("id, certificate_number, verification_token, issued_at, pdf_path, status, certificate_snapshot").eq("external_participant_id", participant.id).eq("certificate_type_id", certType.id).maybeSingle<CertificateRow>();
-        if (raced) { cert = raced; break; }
-        if ((error as { code?: string } | null)?.code !== "23505") break;
+        if (!error && data) cert = data;
+        else {
+          lastError = error;
+          if ((error as { code?: string } | null)?.code === "23505") {
+            const { data: raced } = await db.from("certificates").select("id, certificate_number, verification_token, issued_at, pdf_path, status, certificate_snapshot").eq("external_participant_id", participant.id).eq("certificate_type_id", certType.id).maybeSingle<CertificateRow>();
+            if (raced) cert = raced;
+          }
+        }
       }
-      if (!cert) return NextResponse.json({ error: lastError instanceof Error ? lastError.message : "Certificate identifier collision. Retry issuance." }, { status: 500 });
+      if (!cert) return NextResponse.json({ error: typeof (lastError as { message?: unknown } | null)?.message === "string" ? (lastError as { message: string }).message : "Certificate issuance failed." }, { status: 500 });
     }
     if (cert.status !== "issued") { issued.push({ participantId: participant.id, certificateNumber: cert.certificate_number, state: "revoked" }); continue; }
     if (!cert.pdf_path) {
