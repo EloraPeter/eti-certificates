@@ -12,6 +12,7 @@ type Person = {
   attendance_day_1: boolean | null; attendance_day_2: boolean | null; attendance_day_3: boolean | null;
   assignment_day_1: boolean | null; assignment_day_2: boolean | null; assignment_day_3: boolean | null;
   day_3_feedback_completed: boolean | null; eligibility_status: string;
+  certificate?: { certificate_number: string; status: string } | null;
 };
 type CertType = { id: string; name: string; code: string; is_active: boolean };
 const checks: (keyof Person)[] = ["registration_verified", "attendance_day_1", "attendance_day_2", "attendance_day_3", "assignment_day_1", "assignment_day_2", "assignment_day_3", "day_3_feedback_completed"];
@@ -103,6 +104,11 @@ export default function ProgramsPage() {
     setMessage(res.ok ? `Claim emails sent: ${data.sent}; failed: ${data.failed}. Successful recipients will be skipped if retried.` : (data.error ?? "Bulk send failed."));
     setBusy(false);
   }
+  async function resendClaim(person: Person) {
+    const res = await authedFetch(`/api/admin/programs/${programId}/participants/${person.id}/resend-claim`, { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    setMessage(res.ok ? (data.previousLinksInvalidated ? `A fresh claim link was emailed to ${person.email}; earlier links are invalidated.` : `A fresh claim link was emailed to ${person.email}, but older links still need invalidation.`) : (data.error ?? "Could not resend the claim."));
+  }
   return <div>
     <PageHeader title="Program participants" description="Import the existing Google Sheets roster and review evidence before issuing certificates." />
     <Card className="mb-5">
@@ -137,9 +143,9 @@ export default function ProgramsPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>{p.eligibility_status === "eligible" ? <label className="mb-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={selected.includes(p.id)} onChange={(e) => setSelected((current) => e.target.checked ? [...current, p.id] : current.filter((id) => id !== p.id))} /> Select for issuance</label> : null}<p className="font-medium">{p.full_name}</p><p className="text-sm text-slate-500">{p.email}</p>
             <div className="mt-2 flex flex-wrap gap-2">{checks.map((key, i) => <span key={key} className={`rounded px-2 py-1 text-xs ${p[key] === true ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{labels[i]}: {p[key] === true ? "Yes" : p[key] === false ? "No" : "Unknown"}</span>)}</div>
-            <p className="mt-2 text-xs text-slate-500">Status: {p.eligibility_status}</p>
+            <p className="mt-2 text-xs text-slate-500">Status: {p.eligibility_status}{p.certificate ? ` · ${p.certificate.certificate_number} (${p.certificate.status})` : ""}</p>
           </div>
-          <div className="flex gap-2"><button disabled={!complete || p.eligibility_status === "eligible"} onClick={() => review(p, "eligible")} className="rounded border border-emerald-300 px-3 py-1.5 text-sm text-emerald-800 disabled:opacity-40">Mark eligible</button><button onClick={() => review(p, "needs_review")} className="rounded border border-slate-300 px-3 py-1.5 text-sm">Needs review</button></div>
+          <div className="flex flex-wrap gap-2"><button disabled={!complete || p.eligibility_status === "eligible"} onClick={() => review(p, "eligible")} className="rounded border border-emerald-300 px-3 py-1.5 text-sm text-emerald-800 disabled:opacity-40">Mark eligible</button><button onClick={() => review(p, "needs_review")} className="rounded border border-slate-300 px-3 py-1.5 text-sm">Needs review</button>{p.certificate?.status === "issued" && testApproved ? <button onClick={() => resendClaim(p)} className="rounded border border-brand-royal px-3 py-1.5 text-sm text-brand-royal">Resend claim link</button> : null}</div>
         </div>
       </Card>;
     })}</div>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { verifyAdminRequest } from "@/lib/supabase/verifyAdmin";
 import { generateCertificatePdf } from "@/lib/certificates/pdf/generate";
+import { logAuditEvent } from "@/lib/certificates/audit";
 
 type Participant = { id: string; full_name: string; email: string; eligibility_status: string };
 type CertificateRow = {
@@ -68,6 +69,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       const finalSnapshot = { ...snapshot, recipientName: participant.full_name, recipientEmail: participant.email, programName: program.name, certificateTypeName: certType.name, issueDate: cert.issued_at, certificateNumber: cert.certificate_number, templatePath: certType.template_path, templateVersion: certType.template_version, instructorName: program.instructor_name, includeInstructorSignature: program.include_instructor_signature };
       const { error: updateError } = await db.from("certificates").update({ pdf_path: pdfPath, certificate_snapshot: finalSnapshot }).eq("id", cert.id);
       if (updateError) return NextResponse.json({ error: "Certificate created but final record update failed; retry issuance." }, { status: 500 });
+      await logAuditEvent({ certificateId: cert.id, actorType: "admin", actorEmail: adminUser.email, eventType: "certificate_issued", metadata: { certificateNumber: cert.certificate_number, programId, externalParticipantId: participant.id } });
     }
     issued.push({ participantId: participant.id, certificateNumber: cert.certificate_number, state: "issued" });
   }

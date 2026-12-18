@@ -25,10 +25,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const candidates = eligible.flatMap((p) => issuedByParticipant.has(p.id) ? [{ p, certificateId: issuedByParticipant.get(p.id)! }] : []);
   if (!candidates.length) return NextResponse.json({ error: "Issue certificates before sending claims." }, { status: 409 });
   const certificateIds = candidates.map((c) => c.certificateId);
-  const { data: priorClaims } = await db.from("certificate_claims").select("certificate_id").in("certificate_id", certificateIds).eq("delivery_status", "sent");
-  const alreadySent = new Set((priorClaims ?? []).map((c) => c.certificate_id));
-  const recipients = candidates.filter((c) => !alreadySent.has(c.certificateId));
-  if (!recipients.length) return NextResponse.json({ sent: 0, skippedAlreadySent: candidates.length, message: "All issued certificates already have a successful claim email." });
+  const { data: priorClaims } = await db.from("certificate_claims").select("certificate_id, delivery_status").in("certificate_id", certificateIds);
+  const alreadySent = new Set((priorClaims ?? []).filter((c) => c.delivery_status === "sent").map((c) => c.certificate_id));
+  const pending = new Set((priorClaims ?? []).filter((c) => c.delivery_status === "pending").map((c) => c.certificate_id));
+  const recipients = candidates.filter((c) => !alreadySent.has(c.certificateId) && !pending.has(c.certificateId));
+  if (!recipients.length) return NextResponse.json({ sent: 0, skippedAlreadySent: alreadySent.size, pendingReview: pending.size, message: "No new recipients are ready. Pending deliveries require review; successful recipients are skipped." });
   if (recipients.length > 100) return NextResponse.json({ error: "More than 100 recipients are queued. Send up to 100 per day to stay within the Free plan daily limit.", recipients: recipients.length }, { status: 409 });
   if (daily < recipients.length || monthly < recipients.length) return NextResponse.json({ error: `Resend shows less available quota than required (${recipients.length} emails). No email was sent.`, recipients: recipients.length }, { status: 409 });
 
@@ -54,5 +55,5 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     }
     await new Promise((resolve) => setTimeout(resolve, 120));
   }
-  return NextResponse.json({ sent: results.filter((r) => r.status === "sent").length, failed: results.filter((r) => r.status === "failed").length, skippedAlreadySent: alreadySent.size, results, sentBy: adminUser.email });
+  return NextResponse.json({ sent: results.filter((r) => r.status === "sent").length, failed: results.filter((r) => r.status === "failed").length, skippedAlreadySent: alreadySent.size, pendingReview: pending.size, results, sentBy: adminUser.email });
 }

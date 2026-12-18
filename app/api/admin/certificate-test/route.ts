@@ -23,12 +23,15 @@ export async function POST(request: Request) {
   const programId = typeof body?.programId === "string" ? body.programId : "";
   const certificateTypeId = typeof body?.certificateTypeId === "string" ? body.certificateTypeId : "";
   if (!programId || !certificateTypeId) return NextResponse.json({ error: "Programme and certificate type are required." }, { status: 400 });
+  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) {
+    return NextResponse.json({ error: "Configure RESEND_API_KEY and the verified RESEND_FROM_EMAIL before creating the test run." }, { status: 503 });
+  }
   const db = getAdminClient();
-  const { data: previous } = await db.from("certificate_email_test_runs").select("id").not("sent_at", "is", null).limit(1).maybeSingle();
-  if (previous) return NextResponse.json({ error: "The one authorized test email has already been sent." }, { status: 409 });
+  const { data: previous } = await db.from("certificate_email_test_runs").select("id, sent_at").eq("program_id", programId).maybeSingle();
+  if (previous) return NextResponse.json({ error: previous.sent_at ? "The one authorized test email has already been sent." : "A test attempt already exists but was not recorded as sent. Check Resend delivery status before retrying." }, { status: 409 });
   const [{ data: program }, { data: type }] = await Promise.all([
-    db.from("certificate_programs").select("name").eq("id", programId).maybeSingle(),
-    db.from("certificate_types").select("name, template_path").eq("id", certificateTypeId).maybeSingle(),
+    db.from("certificate_programs").select("name").eq("id", programId).eq("is_active", true).maybeSingle(),
+    db.from("certificate_types").select("name, template_path").eq("id", certificateTypeId).eq("is_active", true).maybeSingle(),
   ]);
   if (!program || !type) return NextResponse.json({ error: "Programme or certificate type not found." }, { status: 404 });
 
@@ -49,7 +52,7 @@ export async function POST(request: Request) {
     id: runId, program_id: programId, recipient_email: TEST_RECIPIENT, token_hash: tokenHash,
     preview_pdf_path: pdfPath, expires_at: expiresAt,
   });
-  if (insertError) return NextResponse.json({ error: insertError.message }, { status: 500 });
+  if (insertError) return NextResponse.json({ error: insertError.code === "23505" ? "A test run already exists for this programme. Check its status before retrying." : insertError.message }, { status: insertError.code === "23505" ? 409 : 500 });
   try {
     const { id } = await sendResendEmail({
       to: TEST_RECIPIENT, subject: "ETI certificate test — please review",

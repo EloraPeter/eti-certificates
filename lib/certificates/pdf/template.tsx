@@ -104,7 +104,7 @@ export function CertificatePdfDocument(props: CertificatePdfProps) {
   const masterStyles = StyleSheet.create({
     master: { position: "absolute", left: 0, top: 0, width: "100%", height: "100%" },
     title: { position: "absolute", top: 168, left: 64, width: 714, textAlign: "center", fontSize: 34, fontWeight: 700, color: COLORS.royal },
-    name: { position: "absolute", top: 286, left: 76, width: 690, textAlign: "center", fontSize: 34, fontWeight: 700, color: "#090909" },
+    name: { position: "absolute", top: 286, left: 76, width: 690, textAlign: "center", fontSize: recipientName.length > 34 ? 23 : recipientName.length > 25 ? 28 : 34, fontWeight: 700, color: "#090909" },
     program: { position: "absolute", top: 386, left: 115, width: 610, textAlign: "center", fontSize: 19, fontWeight: 700, color: COLORS.royal },
     qr: { position: "absolute", top: 461, left: 692, width: 64, height: 64 },
     date: { position: "absolute", bottom: 25, left: 21, fontSize: 9, color: "#B87916" },
@@ -119,7 +119,7 @@ export function CertificatePdfDocument(props: CertificatePdfProps) {
       <Document>
         <Page size="A4" orientation="landscape" style={{ padding: 0, fontFamily: "Helvetica" }}>
           <Image src={masterDataUrl} style={masterStyles.master} />
-          <Text style={masterStyles.title}>Certificate of Completion</Text>
+          <Text style={masterStyles.title}>{certificateTypeName}</Text>
           <Text style={masterStyles.name} maxLines={1}>
             {recipientName.toLocaleUpperCase()}
           </Text>

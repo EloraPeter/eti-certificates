@@ -2,11 +2,9 @@
 -- ETI Certificates M2–M5: external programme participants, template
 -- references, historical snapshots, email claims, and randomized codes.
 --
--- This draft is based on the checked-in migrations 001/002. Before use,
--- reconcile it with the live Supabase schema and deploy a backup. It has
--- not been executed or syntax-tested. App changes must land with this
--- migration; in particular, random-code collisions need bounded retries
--- in the issuer, and claim/download routes must reject revoked records.
+-- This review draft is based on the checked-in migrations 001/002 and the
+-- checked-in ETI-cohort migrations 001–014. It has not been run or tested
+-- against the live Supabase project. Review live schema and backup first.
 
 begin;
 
@@ -261,6 +259,8 @@ create table if not exists certificate_email_test_runs (
   created_at timestamptz not null default now()
 );
 alter table certificate_email_test_runs enable row level security;
+create unique index if not exists certificate_email_test_runs_one_per_program_uidx
+  on certificate_email_test_runs (program_id);
 
 create table if not exists certificate_claims (
   id uuid primary key default gen_random_uuid(),
@@ -269,6 +269,7 @@ create table if not exists certificate_claims (
   token_hash text not null unique,
   expires_at timestamptz not null,
   consumed_at timestamptz,
+  invalidated_at timestamptz,
   delivery_status text not null default 'pending'
     check (delivery_status in ('pending', 'sent', 'failed')),
   provider_message_id text,
@@ -286,11 +287,6 @@ create index if not exists certificate_claims_sent_certificate_idx
 
 commit;
 
--- App changes required before this migration is applied:
--- 1. Populate certificate_snapshot during issuance and use it for verify output.
--- 2. Validate program/recipient context and external eligibility server-side.
--- 3. Retry certificate_number unique collisions without retrying a completed issue.
--- 4. Add claims, email test preview, delivery tracking, and bulk-send approval gate.
--- 5. Stop returning a PDF from the verification-token route and reject downloads
---    unless certificates.status = 'issued'.
--- 6. Add reviewed import parsing for CSV/XLSX; no automatic issuance or sending.
+-- Application implementation is in the matching release branch. Before applying,
+-- review this SQL and confirm the live Supabase schema and backup plan. Do not run
+-- it from the app or deployment pipeline without Elora's explicit approval.
