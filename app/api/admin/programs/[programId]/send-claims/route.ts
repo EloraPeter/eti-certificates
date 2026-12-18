@@ -54,41 +54,84 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     const { data: claim, error: claimError } = await db.from("certificate_claims").insert({ certificate_id: item.certificateId, recipient_email: item.p.email, token_hash: tokenHash, expires_at: expiresAt }).select("id").single();
     if (claimError || !claim) { results.push({ email: item.p.email, status: "failed" }); continue; }
     const link = siteUrl(`/claim/${token}`);
+    let messageId: string;
+
     try {
-      const { id } = await sendResendEmail({
-        to: item.p.email, subject: "Your ETI certificate is ready",
+      const response = await sendResendEmail({
+        to: item.p.email,
+        subject: "Your ETI certificate is ready",
         text: `Hello ${item.p.full_name}, your ${program.name} certificate is ready. Download it securely here: ${link} This link expires in seven days.`,
         html: `<p>Hello ${escapeHtml(item.p.full_name)},</p><p>Your certificate for <strong>${escapeHtml(program.name)}</strong> is ready.</p><p><a href="${escapeHtml(link)}">Download your certificate</a></p><p>This one-time link expires in seven days.</p>`,
       });
+
+      messageId = response.id;
+    } catch (error) {
+      console.error("Certificate email sending failed", {
+        claimId: claim.id,
+        email: item.p.email,
+        error,
+      });
+
+      try {
+        const { error: failureUpdateError } = await db
+          .from("certificate_claims")
+          .update({
+            delivery_status: "failed",
+            delivery_error_code: "resend_delivery_failed",
+          })
+          .eq("id", claim.id);
+
+        if (failureUpdateError) {
+          console.error("Failed to record certificate email failure", {
+            claimId: claim.id,
+            error: failureUpdateError,
+          });
+        }
+      } catch (recordError) {
+        console.error("Failed to record certificate email failure", {
+          claimId: claim.id,
+          error: recordError,
+        });
+      }
+
+      results.push({ email: item.p.email, status: "failed" });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      continue;
+    }
+
+    // Resend accepted the email. Database errors must NOT turn this into "failed".
+    try {
       const { data: updatedClaim, error: updateError } = await db
         .from("certificate_claims")
-        .update({ delivery_status: "sent", provider_message_id: id })
+        .update({
+          delivery_status: "sent",
+          provider_message_id: messageId,
+        })
         .eq("id", claim.id)
         .select("id")
         .maybeSingle();
 
       if (updateError || !updatedClaim) {
-        console.error("Certificate email delivery state update failed", {
-          claimId: claim.id,
-          messageId: id,
-          error: updateError,
-        });
-
-        results.push({
-          email: item.p.email,
-          status: "sent_unrecorded",
-          messageId: id,
-        });
-      } else {
-        results.push({
-          email: item.p.email,
-          status: "sent",
-          messageId: id,
-        });
+        throw updateError ?? new Error("Claim delivery update affected zero rows.");
       }
-    } catch {
-      await db.from("certificate_claims").update({ delivery_status: "failed", delivery_error_code: "resend_delivery_failed" }).eq("id", claim.id);
-      results.push({ email: item.p.email, status: "failed" });
+
+      results.push({
+        email: item.p.email,
+        status: "sent",
+        messageId,
+      });
+    } catch (error) {
+      console.error("Certificate email accepted but delivery state could not be recorded", {
+        claimId: claim.id,
+        messageId,
+        error,
+      });
+
+      results.push({
+        email: item.p.email,
+        status: "sent_unrecorded",
+        messageId,
+      });
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
