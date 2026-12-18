@@ -14,6 +14,7 @@ const NAV = [
   { href: "/admin/requests", label: "Requests" },
   { href: "/admin/certificates", label: "Certificates" },
   { href: "/admin/certificate-types", label: "Certificate Types" },
+  { href: "/admin/programs", label: "Program Participants" },
 ];
 
 function Shell({ children }: { children: React.ReactNode }) {

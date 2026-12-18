@@ -131,9 +131,14 @@ export async function issueCertificate(requestId: string, adminEmail: string): P
       .single();
     const { data: certType } = await admin
       .from("certificate_types")
-      .select("name")
+      .select("name, template_path, template_version")
       .eq("id", request.certificate_type_id)
       .single();
+    const { data: program } = await admin
+      .from("certificate_programs")
+      .select("name, instructor_name, instructor_signature_path, include_instructor_signature")
+      .eq("cohort_id", request.cohort_id)
+      .maybeSingle();
 
     const pdfBuffer = await generateCertificatePdf({
       recipientName: student?.full_name ?? "Unknown Student",
@@ -142,6 +147,10 @@ export async function issueCertificate(requestId: string, adminEmail: string): P
       certificateNumber: certificate.certificate_number,
       issuedAt: certificate.issued_at,
       verificationToken: certificate.verification_token,
+      templatePath: certType?.template_path ?? null,
+      instructorName: program?.instructor_name ?? null,
+      instructorSignaturePath: program?.instructor_signature_path ?? null,
+      includeInstructorSignature: program?.include_instructor_signature ?? false,
     });
 
     const objectPath = `${certificate.certificate_number}.pdf`;
@@ -152,9 +161,22 @@ export async function issueCertificate(requestId: string, adminEmail: string): P
     if (uploadError) throw uploadError;
 
     // Step 6 — finalize.
+    const snapshot = {
+      recipientName: student?.full_name ?? "Unknown Student",
+      programName: program?.name ?? cohort?.name ?? "",
+      cohortName: cohort?.name ?? "",
+      certificateTypeName: certType?.name ?? "Certificate of Completion",
+      issueDate: certificate.issued_at,
+      certificateNumber: certificate.certificate_number,
+      templatePath: certType?.template_path ?? null,
+      templateVersion: certType?.template_version ?? "legacy-v1",
+      instructorName: program?.instructor_name ?? null,
+      instructorSignaturePath: program?.instructor_signature_path ?? null,
+      includeInstructorSignature: program?.include_instructor_signature ?? false,
+    };
     const { data: finalCertificate, error: finalizeError } = await admin
       .from("certificates")
-      .update({ pdf_path: objectPath })
+      .update({ pdf_path: objectPath, certificate_snapshot: snapshot })
       .eq("id", certificate.id)
       .select("*")
       .single<Certificate>();

@@ -1,0 +1,31 @@
+import "server-only";
+
+export type OutboundEmail = { to: string; subject: string; html: string; text: string };
+
+export async function sendResendEmail(email: OutboundEmail): Promise<{ id: string }> {
+  const key = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM_EMAIL;
+  if (!key || !from) throw new Error("Resend is not configured. Set RESEND_API_KEY and RESEND_FROM_EMAIL.");
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from, to: [email.to], subject: email.subject, html: email.html, text: email.text }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || typeof result.id !== "string") {
+    const error = new Error(typeof result.message === "string" ? result.message : `Resend returned ${response.status}`);
+    (error as Error & { status?: number }).status = response.status;
+    throw error;
+  }
+  return { id: result.id };
+}
+
+export function siteUrl(path: string): string {
+  const origin = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://certificates.eloratechinstitute.com").replace(/\/$/, "");
+  return `${origin}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+export function escapeHtml(value: string): string {
+  const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return value.replace(/[&<>"']/g, (char) => entities[char] ?? char);
+}

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { getSignedCertificateUrl } from "@/lib/certificates/pdf/access";
 import {
   isRateLimited,
   getClientIdentifier,
@@ -35,25 +34,22 @@ export async function GET(
 
   const { data: certificate } = await admin
     .from("certificates")
-    .select("pdf_path, status")
+    .select("status")
     .eq("verification_token", token)
-    .maybeSingle<{ pdf_path: string | null; status: string }>();
+    .maybeSingle<{ status: string }>();
 
-  if (!certificate?.pdf_path) {
+  if (!certificate) {
     return NextResponse.json(
-      { error: "Certificate PDF not available" },
+      { error: "Certificate not found" },
       { status: 404 }
     );
   }
 
-  const signedUrl = await getSignedCertificateUrl(certificate.pdf_path);
-
-  if (!signedUrl) {
-    return NextResponse.json(
-      { error: "Could not generate a download link" },
-      { status: 500 }
-    );
+  if (certificate.status !== "issued") {
+    return NextResponse.json({ error: "Certificate is not available for download" }, { status: 410 });
   }
 
-  return NextResponse.redirect(signedUrl);
+  // Verification QR tokens are public credentials by design. They must
+  // never authorize a download; recipient downloads use expiring claim tokens.
+  return NextResponse.json({ error: "Use the secure email claim link to download this certificate" }, { status: 403 });
 }

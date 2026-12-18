@@ -16,7 +16,7 @@ async function lookupCertificate(
   const { data: certificate } = await admin
     .from("certificates")
     .select(
-      "certificate_number, status, issued_at, student_id, cohort_id, certificate_type_id"
+      "certificate_number, status, issued_at, student_id, cohort_id, certificate_type_id, certificate_snapshot"
     )
     .eq("verification_token", token)
     .maybeSingle<
@@ -32,6 +32,19 @@ async function lookupCertificate(
     >();
 
   if (!certificate) return { valid: false };
+
+  const snapshot = (certificate as typeof certificate & { certificate_snapshot?: Record<string, unknown> | null }).certificate_snapshot;
+  if (snapshot) return {
+    valid: true,
+    certificateNumber: certificate.certificate_number,
+    recipientName: typeof snapshot.recipientName === "string" ? snapshot.recipientName : "",
+    certificateType: typeof snapshot.certificateTypeName === "string" ? snapshot.certificateTypeName : "",
+    cohortName: typeof snapshot.programName === "string" ? snapshot.programName : "",
+    issuedAt: typeof snapshot.issueDate === "string" ? snapshot.issueDate : certificate.issued_at,
+    status: certificate.status,
+  };
+
+  if (!certificate.student_id || !certificate.cohort_id) return { valid: false };
 
   const [{ data: student }, { data: cohort }, { data: certType }] =
     await Promise.all([
@@ -116,12 +129,11 @@ export default async function VerifyPage({
               · {result.certificateNumber}
             </p>
 
-            <a
-              href={`/api/verify/${token}/pdf`}
-              className="mt-6 inline-block rounded-lg bg-brand-royal px-4 py-2 text-sm font-medium text-white"
-            >
-              View certificate PDF
-            </a>
+            {result.status === "revoked" ? null : (
+              <p className="mt-6 text-sm text-slate-500">
+                Certificate downloads are available through the recipient&apos;s secure email claim link.
+              </p>
+            )}
           </>
         )}
       </div>

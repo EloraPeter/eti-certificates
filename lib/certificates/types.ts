@@ -26,6 +26,8 @@ export interface CertificateType {
   description: string | null;
   curriculum_id: string | null;
   is_active: boolean;
+  template_path?: string | null;
+  template_version?: string;
   created_at: string;
   updated_at: string;
 }
@@ -54,9 +56,9 @@ export interface CertificationRequest {
 
 export interface Certificate {
   id: string;
-  certification_request_id: string;
-  student_id: string;
-  cohort_id: string;
+  certification_request_id: string | null;
+  student_id: string | null;
+  cohort_id: string | null;
   certificate_type_id: string;
   certificate_number: string;
   verification_token: string;
@@ -67,6 +69,9 @@ export interface Certificate {
   revoked_at: string | null;
   revoked_reason: string | null;
   created_at: string;
+  program_id?: string;
+  external_participant_id?: string | null;
+  certificate_snapshot?: Record<string, unknown> | null;
 }
 
 // The ONLY shape ever returned by the public verification endpoint.
