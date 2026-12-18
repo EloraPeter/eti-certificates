@@ -14,8 +14,25 @@ export async function POST(_request: Request, { params }: { params: Promise<{ to
   if (!cert.pdf_path) return NextResponse.json({ error: "Certificate file is not ready." }, { status: 404 });
   const { data: file, error: fileError } = await db.storage.from("certificates").download(cert.pdf_path);
   if (fileError || !file) return NextResponse.json({ error: "Certificate file is unavailable." }, { status: 404 });
-  const { data: consumed, error: consumeError } = await db.from("certificate_claims").update({ consumed_at: new Date().toISOString() }).eq("id", claim.id).is("consumed_at", null).select("id").maybeSingle();
-  if (consumeError || !consumed) return NextResponse.json({ error: "This claim link has already been used." }, { status: 410 });
+  const consumedAt = new Date().toISOString();
+
+  const { data: consumed, error: consumeError } = await db
+    .from("certificate_claims")
+    .update({ consumed_at: consumedAt })
+    .eq("id", claim.id)
+    .eq("delivery_status", "sent")
+    .is("consumed_at", null)
+    .is("invalidated_at", null)
+    .gt("expires_at", consumedAt)
+    .select("id")
+    .maybeSingle();
+
+  if (consumeError || !consumed) {
+    return NextResponse.json(
+      { error: "This claim link is invalid, expired, or already used." },
+      { status: 410 }
+    );
+  }
   // Recheck after loading the private object so a concurrent revocation
   // cannot leave this handler serving a certificate already marked revoked.
   const { data: latest } = await db.from("certificates").select("status").eq("id", claim.certificate_id).maybeSingle();
