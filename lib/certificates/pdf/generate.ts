@@ -1,7 +1,6 @@
 import "server-only";
 import { renderToBuffer } from "@react-pdf/renderer";
 import QRCode from "qrcode";
-import React from "react";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { CertificatePdfDocument } from "./template";
@@ -65,7 +64,7 @@ export async function generateCertificatePdf(input: GenerateCertificatePdfInput)
     instructorSignatureDataUrl = `data:image/png;base64,${asset.toString("base64")}`;
   }
 
-  const document = React.createElement(CertificatePdfDocument, {
+  const document = CertificatePdfDocument({
     recipientName: input.recipientName,
     certificateTypeName: input.certificateTypeName,
     cohortName: input.cohortName,
@@ -75,7 +74,7 @@ export async function generateCertificatePdf(input: GenerateCertificatePdfInput)
     masterDataUrl,
     instructorName: input.instructorName,
     instructorSignatureDataUrl,
-  }) as React.ReactElement;
+  });
 
   const buffer = await renderToBuffer(document);
 
