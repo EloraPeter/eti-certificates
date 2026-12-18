@@ -123,7 +123,7 @@ export default function ProgramsPage() {
     setBusy(true);
     const res = await authedFetch(`/api/admin/programs/${programId}/send-claims`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ availableDailyQuota: dailyQuota, availableMonthlyQuota: monthlyQuota }) });
     const data = await res.json().catch(() => ({}));
-    setMessage(res.ok ? `Claim emails sent: ${data.sent}; failed: ${data.failed}. Successful recipients will be skipped if retried.` : (data.error ?? "Bulk send failed."));
+    setMessage(res.ok ? `Claim emails recorded as sent: ${data.sent}; failed: ${data.failed}; delivery state discrepancies: ${data.deliveryStateDiscrepancies ?? 0}. Review discrepancies before retrying.` : (data.error ?? "Bulk send failed."));
     setBusy(false);
   }
   async function resendClaim(person: Person) {

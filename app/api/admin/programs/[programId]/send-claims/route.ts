@@ -36,7 +36,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   if (recipients.length > 100) return NextResponse.json({ error: "More than 100 recipients are queued. Send up to 100 per day to stay within the Free plan daily limit.", recipients: recipients.length }, { status: 409 });
   if (daily < recipients.length || monthly < recipients.length) return NextResponse.json({ error: `Resend shows less available quota than required (${recipients.length} emails). No email was sent.`, recipients: recipients.length }, { status: 409 });
 
-  const results: { email: string; status: "sent" | "failed"; messageId?: string }[] = [];
+  const results: { email: string; status: "sent" | "failed" | "sent_unrecorded"; messageId?: string }[] = [];
   for (const item of recipients) {
     const token = randomBytes(32).toString("hex");
     const tokenHash = createHash("sha256").update(token).digest("hex");
@@ -50,13 +50,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         text: `Hello ${item.p.full_name}, your ${program.name} certificate is ready. Download it securely here: ${link} This link expires in seven days.`,
         html: `<p>Hello ${escapeHtml(item.p.full_name)},</p><p>Your certificate for <strong>${escapeHtml(program.name)}</strong> is ready.</p><p><a href="${escapeHtml(link)}">Download your certificate</a></p><p>This one-time link expires in seven days.</p>`,
       });
-      await db.from("certificate_claims").update({ delivery_status: "sent", provider_message_id: id }).eq("id", claim.id);
-      results.push({ email: item.p.email, status: "sent", messageId: id });
+      const update = await db.from("certificate_claims").update({ delivery_status: "sent", provider_message_id: id }).eq("id", claim.id)
+        .then(({ error }) => ({ error }), () => ({ error: true }));
+      if (update.error) {
+        console.error("Certificate email delivery state update failed", { claimId: claim.id, messageId: id });
+        results.push({ email: item.p.email, status: "sent_unrecorded", messageId: id });
+      } else {
+        results.push({ email: item.p.email, status: "sent", messageId: id });
+      }
     } catch {
       await db.from("certificate_claims").update({ delivery_status: "failed", delivery_error_code: "resend_delivery_failed" }).eq("id", claim.id);
       results.push({ email: item.p.email, status: "failed" });
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  return NextResponse.json({ sent: results.filter((r) => r.status === "sent").length, failed: results.filter((r) => r.status === "failed").length, skippedAlreadySent: alreadySent.size, pendingReview: pending.size, results, sentBy: adminUser.email });
+  return NextResponse.json({ sent: results.filter((r) => r.status === "sent").length, failed: results.filter((r) => r.status === "failed").length, deliveryStateDiscrepancies: results.filter((r) => r.status === "sent_unrecorded").length, skippedAlreadySent: alreadySent.size, pendingReview: pending.size, results, sentBy: adminUser.email });
 }
