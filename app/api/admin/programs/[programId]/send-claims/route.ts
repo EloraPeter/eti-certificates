@@ -28,7 +28,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const candidates = eligible.flatMap((p) => issuedByParticipant.has(p.id) ? [{ p, certificateId: issuedByParticipant.get(p.id)! }] : []);
   if (!candidates.length) return NextResponse.json({ error: "Issue certificates before sending claims." }, { status: 409 });
   const certificateIds = candidates.map((c) => c.certificateId);
-  const { data: priorClaims } = await db.from("certificate_claims").select("certificate_id, delivery_status").in("certificate_id", certificateIds);
+  const { data: priorClaims, error: priorClaimsError } = await db
+    .from("certificate_claims")
+    .select("certificate_id, delivery_status")
+    .in("certificate_id", certificateIds);
+
+  if (priorClaimsError || !priorClaims) {
+    console.error("Failed to load previous certificate deliveries", priorClaimsError);
+    return NextResponse.json(
+      { error: "Could not verify previous delivery history. No emails were sent." },
+      { status: 500 }
+    );
+  }
   const alreadySent = new Set((priorClaims ?? []).filter((c) => c.delivery_status === "sent").map((c) => c.certificate_id));
   const pending = new Set((priorClaims ?? []).filter((c) => c.delivery_status === "pending").map((c) => c.certificate_id));
   const recipients = candidates.filter((c) => !alreadySent.has(c.certificateId) && !pending.has(c.certificateId));
