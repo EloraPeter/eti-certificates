@@ -61,13 +61,31 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         text: `Hello ${item.p.full_name}, your ${program.name} certificate is ready. Download it securely here: ${link} This link expires in seven days.`,
         html: `<p>Hello ${escapeHtml(item.p.full_name)},</p><p>Your certificate for <strong>${escapeHtml(program.name)}</strong> is ready.</p><p><a href="${escapeHtml(link)}">Download your certificate</a></p><p>This one-time link expires in seven days.</p>`,
       });
-      const update = await db.from("certificate_claims").update({ delivery_status: "sent", provider_message_id: id }).eq("id", claim.id)
-        .then(({ error }) => ({ error }), () => ({ error: true }));
-      if (update.error) {
-        console.error("Certificate email delivery state update failed", { claimId: claim.id, messageId: id });
-        results.push({ email: item.p.email, status: "sent_unrecorded", messageId: id });
+      const { data: updatedClaim, error: updateError } = await db
+        .from("certificate_claims")
+        .update({ delivery_status: "sent", provider_message_id: id })
+        .eq("id", claim.id)
+        .select("id")
+        .maybeSingle();
+
+      if (updateError || !updatedClaim) {
+        console.error("Certificate email delivery state update failed", {
+          claimId: claim.id,
+          messageId: id,
+          error: updateError,
+        });
+
+        results.push({
+          email: item.p.email,
+          status: "sent_unrecorded",
+          messageId: id,
+        });
       } else {
-        results.push({ email: item.p.email, status: "sent", messageId: id });
+        results.push({
+          email: item.p.email,
+          status: "sent",
+          messageId: id,
+        });
       }
     } catch {
       await db.from("certificate_claims").update({ delivery_status: "failed", delivery_error_code: "resend_delivery_failed" }).eq("id", claim.id);
