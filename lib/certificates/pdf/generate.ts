@@ -82,6 +82,5 @@ export async function generateCertificatePdf(input: GenerateCertificatePdfInput)
 }
 
 export function buildVerificationUrl(verificationToken: string): string {
-  const base = process.env.NEXT_PUBLIC_SITE_URL ?? "https://certificates.eloratechinstitute.com";
-  return `${base.replace(/\/$/, "")}/verify/${verificationToken}`;
+  return `https://www.eloratechinstitute.com/certificates/verify/${verificationToken}`;
 }

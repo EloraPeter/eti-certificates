@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 // package isn't worth the coupling for ~5 tiny files.
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-2xl border border-slate-200 bg-white p-6 shadow-sm ${className}`}>
+    <div className={`overflow-hidden rounded-xl2 border border-ink-900/10 bg-white p-5 ${className}`}>
       {children}
     </div>
   );

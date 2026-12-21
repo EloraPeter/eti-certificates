@@ -1,3 +1,4 @@
+import { VerificationView } from "@/components/verification/VerificationView";
 import { getAdminClient } from "@/lib/supabase/admin";
 import type {
   PublicVerificationResult,
@@ -86,57 +87,5 @@ export default async function VerifyPage({
 
   const result = await lookupCertificate(token);
 
-  return (
-    <main className="flex min-h-[100dvh] items-center justify-center px-4 py-8 sm:px-6 sm:py-16">
-      <div className="w-full max-w-md break-words rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-8">
-        {!result.valid ? (
-          <>
-            <p className="text-lg font-semibold text-rose-600">
-              Not a valid certificate
-            </p>
-            <p className="mt-2 text-sm text-slate-500">
-              We couldn&apos;t find a certificate matching this link. If you
-              believe this is an error, contact Elora Tech Institute.
-            </p>
-          </>
-        ) : (
-          <>
-            {result.status === "revoked" ? (
-              <p className="mb-3 inline-flex items-center rounded-full bg-rose-100 px-3 py-1 text-xs font-medium text-rose-800">
-                REVOKED
-              </p>
-            ) : (
-              <p className="mb-3 inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-800">
-                Valid certificate
-              </p>
-            )}
-
-            <h1 className="text-xl font-semibold text-ink-900">
-              {result.recipientName}
-            </h1>
-
-            <p className="mt-1 text-sm text-slate-600">
-              {result.certificateType}
-            </p>
-
-            <p className="text-sm text-slate-500">{result.cohortName}</p>
-
-            <p className="mt-4 text-xs text-slate-400">
-              Issued{" "}
-              {result.issuedAt
-                ? new Date(result.issuedAt).toLocaleDateString()
-                : ""}{" "}
-              · {result.certificateNumber}
-            </p>
-
-            {result.status === "revoked" ? null : (
-              <p className="mt-6 text-sm text-slate-500">
-                Certificate downloads are available through the recipient&apos;s secure email claim link.
-              </p>
-            )}
-          </>
-        )}
-      </div>
-    </main>
-  );
+  return <VerificationView result={result} />;
 }

@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   const pdf = await generateCertificatePdf({
     recipientName: "Florence “Elora” Ofuokwu", certificateTypeName: type.name,
     cohortName: program.name, certificateNumber: "ETI-CERT-TEST", issuedAt: new Date().toISOString(),
-    verificationToken: token, verificationUrl: downloadPage, templatePath: type.template_path,
+    verificationToken: token, verificationUrl: "https://www.eloratechinstitute.com/certificates/verify", templatePath: type.template_path,
   });
   const pdfPath = `test-previews/${runId}.pdf`;
   const { error: uploadError } = await db.storage.from("certificates").upload(pdfPath, pdf, { contentType: "application/pdf", upsert: false });
