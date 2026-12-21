@@ -1,91 +1,12 @@
 import { VerificationView } from "@/components/verification/VerificationView";
-import { getAdminClient } from "@/lib/supabase/admin";
-import type {
-  PublicVerificationResult,
-  Certificate,
-} from "@/lib/certificates/types";
+import { lookupCertificate } from "@/lib/certificates/publicVerification";
 
-const TOKEN_FORMAT = /^[0-9a-f]{32}$/;
-
-async function lookupCertificate(
-  token: string
-): Promise<PublicVerificationResult> {
-  if (!TOKEN_FORMAT.test(token)) return { valid: false };
-
-  const admin = getAdminClient();
-
-  const { data: certificate } = await admin
-    .from("certificates")
-    .select(
-      "certificate_number, status, issued_at, student_id, cohort_id, certificate_type_id, certificate_snapshot"
-    )
-    .eq("verification_token", token)
-    .maybeSingle<
-      Pick<
-        Certificate,
-        | "certificate_number"
-        | "status"
-        | "issued_at"
-        | "student_id"
-        | "cohort_id"
-        | "certificate_type_id"
-      >
-    >();
-
-  if (!certificate) return { valid: false };
-
-  const snapshot = (certificate as typeof certificate & { certificate_snapshot?: Record<string, unknown> | null }).certificate_snapshot;
-  if (snapshot) return {
-    valid: true,
-    certificateNumber: certificate.certificate_number,
-    recipientName: typeof snapshot.recipientName === "string" ? snapshot.recipientName : "",
-    certificateType: typeof snapshot.certificateTypeName === "string" ? snapshot.certificateTypeName : "",
-    cohortName: typeof snapshot.programName === "string" ? snapshot.programName : "",
-    issuedAt: typeof snapshot.issueDate === "string" ? snapshot.issueDate : certificate.issued_at,
-    status: certificate.status,
-  };
-
-  if (!certificate.student_id || !certificate.cohort_id) return { valid: false };
-
-  const [{ data: student }, { data: cohort }, { data: certType }] =
-    await Promise.all([
-      admin
-        .from("students")
-        .select("full_name")
-        .eq("id", certificate.student_id)
-        .single(),
-      admin
-        .from("cohorts")
-        .select("name")
-        .eq("id", certificate.cohort_id)
-        .single(),
-      admin
-        .from("certificate_types")
-        .select("name")
-        .eq("id", certificate.certificate_type_id)
-        .single(),
-    ]);
-
-  return {
-    valid: true,
-    certificateNumber: certificate.certificate_number,
-    recipientName: student?.full_name ?? "",
-    certificateType: certType?.name ?? "",
-    cohortName: cohort?.name ?? "",
-    issuedAt: certificate.issued_at,
-    status: certificate.status,
-  };
-}
-
-export default async function VerifyPage({
-  params,
-}: {
-  params: Promise<{ token: string }>;
-}) {
-  const { token: rawToken } = await params;
-  const token = rawToken.toLowerCase();
-
-  const result = await lookupCertificate(token);
-
-  return <VerificationView result={result} />;
+export default async function VerifyPage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  try {
+    const result = await lookupCertificate(token.toLowerCase());
+    return <VerificationView result={result} />;
+  } catch {
+    return <VerificationView unavailable />;
+  }
 }

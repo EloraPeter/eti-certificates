@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/csv.test.mjs"
+    "test": "node --experimental-strip-types --test tests/csv.test.mjs tests/verification-input.test.mjs"
   },
   "dependencies": {
     "next": "15.5.22",
