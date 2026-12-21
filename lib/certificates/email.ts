@@ -7,18 +7,6 @@ export async function sendResendEmail(email: OutboundEmail): Promise<{ id: strin
   const from = process.env.RESEND_FROM_EMAIL ?? "Elora Tech Institute <certificates@eloratechinstitute.com>";
   const replyTo = process.env.RESEND_REPLY_TO ?? "eloratechinstitute@gmail.com";
   if (!key || !from) throw new Error("Resend is not configured. Set RESEND_API_KEY and RESEND_FROM_EMAIL.");
-  const usageResponse = await fetch("https://api.resend.com/usage", {
-    headers: { Authorization: `Bearer ${key}` }, cache: "no-store",
-  });
-  const usage = await usageResponse.json().catch(() => null);
-  const daily = usage?.emails?.daily;
-  const monthly = usage?.emails?.monthly;
-  if (!usageResponse.ok || !Number.isFinite(daily?.used) || !Number.isFinite(daily?.limit) || !Number.isFinite(monthly?.used) || !Number.isFinite(monthly?.limit)) {
-    throw new Error("Could not confirm Resend usage. No email was sent.");
-  }
-  if (daily.used >= Math.min(daily.limit, 100) || monthly.used >= Math.min(monthly.limit, 3000)) {
-    throw new Error("Resend daily or monthly email limit reached. No email was sent.");
-  }
   const support = escapeHtml(replyTo);
   const html = `${email.html}<p>Lost your link or need help? Contact <a href="mailto:${support}">${support}</a>.</p>`;
   const text = `${email.text}\n\nLost your link or need help? Contact ${replyTo}.`;
