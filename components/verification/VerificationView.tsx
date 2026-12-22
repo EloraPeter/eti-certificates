@@ -28,7 +28,7 @@ export function VerificationView({ result, code = "", unavailable = false }: { r
             <div className="mt-2 flex flex-col gap-2 sm:flex-row">
               <input id="certificate-code" name="code" defaultValue={code} required maxLength={80}
                 placeholder="e.g. ETI-CERT-2026-00001" autoComplete="off" spellCheck={false}
-                className="min-h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 text-sm text-ink-900 placeholder:text-slate-400" />
+                className="min-h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 text-base text-ink-900 placeholder:text-slate-400" />
               <button className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-signal-500 px-5 text-sm font-semibold text-white hover:bg-signal-600" type="submit">
                 Verify <ArrowRight size={17} aria-hidden="true" />
               </button>
