@@ -24,7 +24,12 @@ export function CertificateDownloadButton({ endpoint, filename, label }: { endpo
           await navigator.share({ files: [file], title: "ETI certificate" });
           return;
         } catch (error) {
-          if (error instanceof DOMException && error.name === "AbortError") return;
+          // The claim is consumed by the intentional Download action already.
+          // If the visitor dismisses the share sheet, preserve access to the
+          // downloaded PDF by falling back to the browser's normal download.
+          if (!(error instanceof DOMException && error.name === "AbortError")) {
+            setMessage("Opening the standard PDF download instead.");
+          }
         }
       }
       const url = URL.createObjectURL(blob);
