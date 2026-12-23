@@ -5,6 +5,7 @@ import { useAdminAuth } from "@/lib/auth/AdminAuthContext";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { parseCsv } from "@/lib/certificates/csv";
+import { CertificatePreview } from "@/components/verification/CertificatePreview";
 
 type Program = { id: string; code: string; name: string; program_kind: string };
 type Person = {
@@ -133,6 +134,12 @@ export default function ProgramsPage() {
   }
   return <div>
     <PageHeader title="Program participants" description="Import the existing Google Sheets roster and review evidence before issuing certificates." />
+    <Card className="mb-5">
+      <details>
+        <summary className="cursor-pointer py-2 font-semibold">Preview certificate design</summary>
+        <div className="mt-4"><CertificatePreview defaultProgramme={programs.find(p => p.id === programId)?.name || "Sample programme"} /></div>
+      </details>
+    </Card>
     <Card className="mb-5">
       <label className="block text-sm font-medium">Programme</label>
       <select value={programId} onChange={(e) => setProgramId(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">

@@ -34,6 +34,7 @@ export default async function CertificateHub({ searchParams }: { searchParams: P
           <h1 className="mt-4 max-w-3xl text-4xl font-semibold leading-tight sm:text-6xl">ETI Certificate Hub</h1>
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">Explore ETI programmes and certificate types, or verify a certificate issued by the institute.</p>
           <div className="mt-7 flex flex-wrap gap-3">
+            <a href="https://www.eloratechinstitute.com/certificates/recovery" className="inline-flex min-h-12 items-center rounded-xl border border-white/25 px-5 font-semibold text-white hover:bg-white/10">Recover a link</a>
             <a href="https://www.eloratechinstitute.com/certificates/verify" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-gold-500 px-5 font-semibold text-ink-900 hover:bg-gold-400"><ShieldCheck size={20} /> Verify a certificate</a>
             <a href="#catalogue" className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-white/25 px-5 font-semibold text-white hover:bg-white/10">Explore catalogue <ArrowRight size={17} /></a>
           </div>

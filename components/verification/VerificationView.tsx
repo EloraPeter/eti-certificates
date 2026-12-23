@@ -47,6 +47,10 @@ export function VerificationView({ result, code = "", unavailable = false }: { r
                 {[[ "Certificate type", result.certificateType ], [ "Programme", result.cohortName ], [ "Issue date", date ], [ "Certificate number", result.certificateNumber ]].map(([label, value]) =>
                   <div key={label} className="min-w-0"><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 break-words text-sm font-semibold">{value || "—"}</dd></div>)}
               </dl>
+              {!revoked && result.certificateNumber && <a
+                href={"https://www.linkedin.com/sharing/share-offsite/?url=" + encodeURIComponent("https://www.eloratechinstitute.com/certificates/verify?code=" + result.certificateNumber)}
+                className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-signal-500 px-4 text-sm font-semibold text-white"
+                target="_blank" rel="noopener noreferrer">Share verification on LinkedIn</a>}
             </>}
           </div>}
         </section>
@@ -54,7 +58,7 @@ export function VerificationView({ result, code = "", unavailable = false }: { r
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-gold-600"><ScanLine size={23} aria-hidden="true" /></div>
           <h2 className="mt-4 text-xl font-semibold">Use a QR code</h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">Open your phone camera, point it at the QR code on the certificate, and tap the link to view the record.</p>
-          <p className="mt-5 border-t border-slate-200 pt-4 text-sm text-slate-600">Need help? <a href="mailto:eloratechinstitute@gmail.com" className="inline-flex items-center gap-1 font-medium text-signal-600 hover:underline"><Mail size={15} /> Contact ETI</a></p>
+          <p className="mt-5 border-t border-slate-200 pt-4 text-sm text-slate-600">Need help? <a href="https://www.eloratechinstitute.com/certificates/recovery" className="inline-flex items-center gap-1 font-medium text-signal-600 hover:underline"><Mail size={15} /> Recover your link</a></p>
         </aside>
       </div>
     </PublicSiteShell>
