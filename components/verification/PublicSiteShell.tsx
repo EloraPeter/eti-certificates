@@ -1,5 +1,6 @@
 import Image from "next/image";
 import logo from "@/public/eti-logo.jpg";
+import { PublicFooter } from "./PublicFooter";
 
 const home = "https://www.eloratechinstitute.com";
 const links = [
@@ -23,25 +24,19 @@ export function PublicSiteShell({ children }: { children: React.ReactNode }) {
           <nav aria-label="Main navigation" className="hidden items-center gap-4 xl:flex">
             {links.map(([label, path]) => <a key={path} href={home + path}
               className={label === "Certificates" ? "rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold text-gold-400" : "text-sm text-slate-300 transition hover:text-white"}>{label}</a>)}
+            <a href={home + "/#programs"} className="rounded-lg bg-gold-500 px-4 py-2 text-sm font-semibold text-ink-900">Apply Now</a>
           </nav>
           <details className="relative xl:hidden">
             <summary className="cursor-pointer list-none rounded-lg border border-white/20 px-4 py-2 text-sm font-medium">Menu</summary>
             <nav aria-label="Mobile navigation" className="absolute right-0 z-20 mt-2 w-44 rounded-xl border border-white/10 bg-ink-800 p-2 shadow-lg">
               {links.map(([label, path]) => <a key={path} href={home + path} className="block rounded-lg px-3 py-2 text-sm text-white hover:bg-white/10">{label}</a>)}
+              <a href={home + "/#programs"} className="block rounded-lg bg-gold-500 px-3 py-3 text-sm font-semibold text-ink-900">Apply Now</a>
             </nav>
           </details>
         </div>
       </header>
       <main id="main-content">{children}</main>
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm text-slate-600 sm:px-8">
-          <span>Elora Tech Institute · Certificates</span>
-          <div className="flex flex-wrap gap-5">
-            <a href={home + "/certificates"} className="font-medium text-signal-600 hover:underline">Certificate hub</a>
-            <a href="mailto:eloratechinstitute@gmail.com" className="font-medium text-signal-600 hover:underline">Contact ETI</a>
-          </div>
-        </div>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }
